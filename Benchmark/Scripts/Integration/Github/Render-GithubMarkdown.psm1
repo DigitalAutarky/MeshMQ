@@ -87,8 +87,8 @@ function Render-PaddedCodeBlockTable
             $txt =$cell.Text
     
             # Swap markdown/emojis for plain-text symbols
-            if ($cell.IsRegression) { $txt = "$txt X" }
-            elseif ($cell.IsImprovement) { $txt = "$txt ^" }
+            if ($cell.IsRegression) { $txt = "$txt !" }
+            elseif ($cell.IsImprovement) { $txt = "$txt +" }
     
             if ($cell.IsBest) { $txt = "$txt *" }
     

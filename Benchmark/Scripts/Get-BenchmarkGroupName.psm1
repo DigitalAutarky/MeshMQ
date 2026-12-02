@@ -12,9 +12,40 @@ function Get-BenchmarkGroupName {
     $methods   = @($items | Select-Object -ExpandProperty MethodTitle -Unique | Where-Object { $_ })
     $baselines = $items | Where-Object { $_.IsBaseline -eq $true -or $_.Baseline -eq $true }
 
-    # Extract unique parameters to differentiate identical types/methods
-    $parameters = @($items | Select-Object -ExpandProperty Parameters -Unique | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and $_ -ne "None" })
-    $paramSuffix = if ($parameters.Count -eq 1) { " [$([uri]::UnescapeDataString($parameters[0].Replace('+', ' ')))]" } else { "" }
+    # Extract unique parameters and check if they are constant across the group items
+    $paramMaps = foreach ($item in $items) {
+        $dict = [ordered]@{}
+        $paramString = $item.Parameters
+        if (-not [string]::IsNullOrWhiteSpace($paramString) -and $paramString -ne "None") {
+            foreach ($part in ($paramString -split '&')) {
+                $kv = $part -split '=', 2
+                if ($kv.Count -eq 2) {
+                    $dict[[uri]::UnescapeDataString($kv[0].Replace("+", " ").Trim())] = [uri]::UnescapeDataString($kv[1].Replace("+", " ").Trim())
+                }
+            }
+        }
+        [PSCustomObject]$dict
+    }
+
+    $constantParams = [System.Collections.Generic.List[string]]::new()
+    if ($paramMaps.Count -gt 0) {
+        $firstMap = $paramMaps[0]
+        foreach ($key in $firstMap.PSObject.Properties.Name) {
+            $val = $firstMap.$key
+            $isConstant = $true
+            foreach ($map in $paramMaps) {
+                if ($map.$key -ne $val) {
+                    $isConstant = $false
+                    break
+                }
+            }
+            if ($isConstant) {
+                $constantParams.Add("$key = $val")
+            }
+        }
+    }
+
+    $paramSuffix = if ($constantParams.Count -gt 0) { " (" + ($constantParams -join ', ') + ")" } else { "" }
 
     # Flatten categories (supports string arrays or nulls)
     $categories = $items | ForEach-Object { $_.Categories } | Where-Object { $_ } | Select-Object -Unique
