@@ -11,13 +11,23 @@ function Get-BenchmarkGroupName {
     $types     = @($items | Select-Object -ExpandProperty Type -Unique | Where-Object { $_ })
     $methods   = @($items | Select-Object -ExpandProperty MethodTitle -Unique | Where-Object { $_ })
     $baselines = $items | Where-Object { $_.IsBaseline -eq $true -or $_.Baseline -eq $true }
-
-    # Extract unique parameters to differentiate identical types/methods
-    $parameters = @($items | Select-Object -ExpandProperty Parameters -Unique | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and $_ -ne "None" })
-    $paramSuffix = if ($parameters.Count -eq 1) { " [$([uri]::UnescapeDataString($parameters[0].Replace('+', ' ')))]" } else { "" }
-
-    # Flatten categories (supports string arrays or nulls)
     $categories = $items | ForEach-Object { $_.Categories } | Where-Object { $_ } | Select-Object -Unique
+
+    # Extract parameters (since they are now uniform within this group, we can format them for the title)
+    $paramSuffix = ""
+    if ($items.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($items[0].Parameters) -and $items[0].Parameters -ne "None") {
+        $parts = foreach ($part in ($items[0].Parameters -split '&')) {
+            $kv = $part -split '=', 2
+            if ($kv.Count -eq 2) {
+                "$([uri]::UnescapeDataString($kv[0].Replace('+', ' ').Trim())) = $([uri]::UnescapeDataString($kv[1].Replace('+', ' ').Trim()))"
+            } else {
+                [uri]::UnescapeDataString($part.Replace('+', ' ').Trim())
+            }
+        }
+        if ($parts.Count -gt 0) {
+            $paramSuffix = " (" + ($parts -join ', ') + ")"
+        }
+    }
 
     # Helper scriptblock to append the parameter suffix before returning
     $FormatName = { param([string]$Name) return -join($Name, $paramSuffix) }
@@ -34,7 +44,7 @@ function Get-BenchmarkGroupName {
     if ($types.Count -eq 1) {
         $typeName = $types[0]
 
-        # Single Method with multiple parameter combinations
+        # Single Method with parameter combinations
         if ($methods.Count -eq 1) {
             return &$FormatName "$typeName › $($methods[0])"
         }
@@ -53,7 +63,7 @@ function Get-BenchmarkGroupName {
         return &$FormatName "Method: $($methods[0]) ($($types.Count) Classes)"
     }
 
-    # 5. Cross-Class Baseline Comparison (comparing multiple types against one baseline)
+    # 5. Cross-Class Baseline Comparison
     if ($types.Count -gt 1 -and $baselines.Count -gt 0) {
         $baseType   = $baselines[0].Type
         $baseMethod = $baselines[0].MethodTitle

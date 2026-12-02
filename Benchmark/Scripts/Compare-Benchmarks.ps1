@@ -90,8 +90,13 @@ $environment = foreach ($prop in $envProps) {
     [Benchmark.BenchmarkEnvironment]@{ Label = $prop; Current = $bVal; Baseline = $baseVal; HasChanged = ($bVal -ne $baseVal) }
 }
 
-# Group Benchmarks
-$groupedBenchmarks = $allBenchmarks | Group-Object GroupingKey
+# Group Benchmarks (splitting by Type/GroupingKey AND individual parameter combinations)
+$groupedBenchmarks = $allBenchmarks | Group-Object {
+    $baseKey = if ([string]::IsNullOrWhiteSpace($_.GroupingKey) -or $_.GroupingKey -eq "*") { $_.Type } else { $_.GroupingKey }
+    $params = if ([string]::IsNullOrWhiteSpace($_.Parameters)) { "None" } else { $_.Parameters }
+    "$baseKey|$params"
+}
+
 $sortedGroups = foreach ($group in $groupedBenchmarks) { [PSCustomObject]@{ GroupKey = $group.Name; GroupName = Get-BenchmarkGroupName -Group $group; Data = $group } }
 $sortedGroups = $sortedGroups | Sort-Object GroupName
 
@@ -111,9 +116,9 @@ $groupViewModels = foreach ($groupWrapper in $sortedGroups) {
         foreach ($key in $parsedParams.Keys) { if ($key -notin $allParamKeys) { $allParamKeys.Add($key) } }
     }
 
+    # Gather Headers (OMITTING parameter columns)
     $headers = [System.Collections.Generic.List[string]]::new()
     $headers.Add("Method"); $headers.Add("JobId")
-    foreach ($k in $allParamKeys) { $headers.Add($k) }
     foreach ($col in $displayCols) { $headers.Add($col.Name) }
     if ($null -ne $compareCols) { foreach ($col in $compareCols) { $headers.Add($col.Name) } }
 
@@ -148,7 +153,7 @@ $groupViewModels = foreach ($groupWrapper in $sortedGroups) {
     $maxChangeMagnitude = -1.0
     $groupTopChangeItem = $null
 
-    # Build Rows
+    # Build Rows (OMITTING parameter cells)
     $rows = foreach ($bench in $groupData) {
         $baseline = $allBaseBenchmarks | Where-Object DisplayInfo -eq $bench.DisplayInfo | Select-Object -First 1
         $cells = [System.Collections.Generic.List[Benchmark.BenchmarkCell]]::new()
@@ -156,12 +161,6 @@ $groupViewModels = foreach ($groupWrapper in $sortedGroups) {
         # Text Cells
         $cells.Add([Benchmark.BenchmarkCell]@{ Text = ($bench.MethodTitle ?? "N/A").Replace('|', '-'); IsBest=$false; IsRegression=$false; IsImprovement=$false })
         $cells.Add([Benchmark.BenchmarkCell]@{ Text = ($bench.JobId ?? "N/A").Replace('|', '-'); IsBest=$false; IsRegression=$false; IsImprovement=$false })
-
-        $pDict = $groupParamsMap[$bench.DisplayInfo]
-        foreach ($k in $allParamKeys) {
-            $val = if ($pDict.Contains($k)) { $pDict[$k] } else { "N/A" }
-            $cells.Add([Benchmark.BenchmarkCell]@{ Text = $val.Replace('|', '-'); IsBest=$false; IsRegression=$false; IsImprovement=$false })
-        }
 
         # Display Metric Cells
         foreach ($col in $displayCols) {
@@ -201,7 +200,7 @@ $groupViewModels = foreach ($groupWrapper in $sortedGroups) {
                             IsImprovement = $isImproved
                         }
                     }
-                    
+
                 } else {
                     $cellText = $currentFmt
                 }
@@ -221,7 +220,7 @@ $groupViewModels = foreach ($groupWrapper in $sortedGroups) {
                         $ratio = $currentVal / $baseVal
                         $isBest = ($bestRatios.Contains($col.Key) -and $ratio -eq $bestRatios[$col.Key])
                         $pctStr = if ($bench.IsBaseline) { "base" } else { $p = [math]::Round(($ratio - 1.0) * 100); if ($p -gt 0) { "+$p%" } else { "$p%" } }
-                        $cells.Add([Benchmark.BenchmarkCell]@{ Text = $pctStr; IsBest = $isBest; IsRegression = $false; IsImprovement = $false })    
+                        $cells.Add([Benchmark.BenchmarkCell]@{ Text = $pctStr; IsBest = $isBest; IsRegression = $false; IsImprovement = $false })
                     } else {
                         $cells.Add([Benchmark.BenchmarkCell]@{ Text = "N/A"; IsBest=$false; IsRegression=$false; IsImprovement=$false })
                     }
