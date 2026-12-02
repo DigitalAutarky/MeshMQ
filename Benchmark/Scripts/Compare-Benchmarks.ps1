@@ -90,9 +90,11 @@ $environment = foreach ($prop in $envProps) {
     [Benchmark.BenchmarkEnvironment]@{ Label = $prop; Current = $bVal; Baseline = $baseVal; HasChanged = ($bVal -ne $baseVal) }
 }
 
-# Group Benchmarks
+# Group Benchmarks (splitting by Type/GroupingKey AND individual parameter combinations)
 $groupedBenchmarks = $allBenchmarks | Group-Object {
-    if ([string]::IsNullOrWhiteSpace($_.GroupingKey) -or $_.GroupingKey -eq "*") { $_.Type } else { $_.GroupingKey }
+    $baseKey = if ([string]::IsNullOrWhiteSpace($_.GroupingKey) -or $_.GroupingKey -eq "*") { $_.Type } else { $_.GroupingKey }
+    $params = if ([string]::IsNullOrWhiteSpace($_.Parameters)) { "None" } else { $_.Parameters }
+    "$baseKey|$params"
 }
 
 $sortedGroups = foreach ($group in $groupedBenchmarks) { [PSCustomObject]@{ GroupKey = $group.Name; GroupName = Get-BenchmarkGroupName -Group $group; Data = $group } }
